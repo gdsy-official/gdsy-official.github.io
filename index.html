@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Design Studio Y｜画像からドット作品を制作するWindowsアプリ</title>
+  <meta name="description" content="写真やイラストを読み込み、5種類のレトロカラーフィルター、文字入れ、レイヤー編集、50％〜400％のキャンバスズーム、1ドット単位の修正、LINE向け出力まで行えるWindows用ドット作品制作ツールです。" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: "#1a1b26",
+            panel: "#222433",
+            grid: "#303348",
+            mint: "#00d26a",
+            mintSoft: "#2ecc71",
+            paper: "#f6f7ef",
+            amber: "#ffd36e",
+            rose: "#f7c1d9"
+          },
+          fontFamily: {
+            pixel: ["DotGothic16", "monospace"],
+            sans: ["Noto Sans JP", "system-ui", "sans-serif"]
+          },
+          boxShadow: {
+            pixel: "8px 8px 0 #000",
+            pixelMint: "8px 8px 0 #00d26a"
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: "Noto Sans JP", system-ui, sans-serif;
+      background:
+        linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px),
+        #1a1b26;
+      background-size: 18px 18px;
+      color: #f6f7ef;
+    }
+
+    .pixel-font {
+      font-family: "DotGothic16", monospace;
+    }
+
+    .pixel-border {
+      border: 4px solid #05060a;
+      box-shadow: 8px 8px 0 #05060a;
+    }
+
+    .pixel-button {
+      border: 4px solid #05060a;
+      box-shadow: 6px 6px 0 #05060a;
+      font-family: "DotGothic16", monospace;
+      transition: transform .12s steps(2, end), box-shadow .12s steps(2, end), border-width .12s steps(2, end);
+    }
+
+    .pixel-button:hover,
+    .pixel-button:focus-visible {
+      transform: translate(4px, 4px);
+      box-shadow: 2px 2px 0 #05060a;
+      border-width: 5px;
+    }
+
+    .pixel-panel {
+      background:
+        linear-gradient(135deg, rgba(0,210,106,.12), transparent 30%),
+        #222433;
+      border: 4px solid #05060a;
+      box-shadow: 8px 8px 0 #05060a;
+    }
+
+    .hero-title {
+      color: #8cffbd;
+      text-shadow:
+        4px 4px 0 #05060a,
+        0 0 10px rgba(0,210,106,.75),
+        0 0 24px rgba(0,210,106,.42);
+    }
+
+    .hero-product-name {
+      color: #dfffe9;
+      text-shadow: 3px 3px 0 #05060a;
+    }
+
+    .mock-canvas {
+      image-rendering: pixelated;
+      background:
+        linear-gradient(45deg, #292c3d 25%, transparent 25%),
+        linear-gradient(-45deg, #292c3d 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #292c3d 75%),
+        linear-gradient(-45deg, transparent 75%, #292c3d 75%),
+        #1e2030;
+      background-size: 28px 28px;
+      background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+    }
+
+    .app-icon-stage {
+      background:
+        radial-gradient(circle at center, rgba(0,210,106,.28), transparent 46%),
+        linear-gradient(45deg, rgba(0,210,106,.08) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(0,210,106,.08) 25%, transparent 25%),
+        #161824;
+      background-size: 100% 100%, 24px 24px, 24px 24px;
+    }
+
+    .app-icon-frame {
+      width: min(64vw, 230px);
+      aspect-ratio: 1;
+      border: 5px solid #05060a;
+      box-shadow: 10px 10px 0 #00d26a, 16px 16px 0 #05060a;
+      background: #f6f7ef;
+      image-rendering: pixelated;
+    }
+
+    .app-icon-image,
+    .gallery-image,
+    .zoom-image {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .gallery-frame {
+      padding: 1rem;
+      background-color: #24324A;
+      background-image: none;
+    }
+
+    .app-icon-image,
+    .zoom-image,
+    .pixelated-image {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .app-icon-fallback,
+    .zoom-placeholder {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      place-items: center;
+      background:
+        linear-gradient(#00d26a 0 0) 24% 28% / 52% 10% no-repeat,
+        linear-gradient(#00d26a 0 0) 24% 47% / 36% 10% no-repeat,
+        linear-gradient(#00d26a 0 0) 24% 66% / 52% 10% no-repeat,
+        #1a1b26;
+      color: #f6f7ef;
+      font-family: "DotGothic16", monospace;
+      text-align: center;
+      text-shadow: 3px 3px 0 #05060a;
+    }
+
+    .app-icon-fallback {
+      font-size: clamp(2.5rem, 10vw, 4.5rem);
+    }
+
+    .zoom-placeholder {
+      padding: 1rem;
+      font-size: 1rem;
+      line-height: 1.8;
+    }
+
+    .app-icon-fallback[hidden],
+    .zoom-placeholder[hidden],
+    .image-modal[hidden] {
+      display: none;
+    }
+
+    .scanline::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,.04),
+        rgba(255,255,255,.04) 2px,
+        transparent 2px,
+        transparent 7px
+      );
+      mix-blend-mode: screen;
+    }
+
+    .gallery-card {
+      cursor: zoom-in;
+    }
+
+    .gallery-card:focus-visible {
+      outline: 3px solid #8cffbd;
+      outline-offset: 4px;
+    }
+
+    .image-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 1.25rem;
+      background: rgba(5,6,10,.82);
+    }
+
+    .modal-frame {
+      width: min(1040px, 100%);
+      max-height: min(84vh, 760px);
+      overflow: auto;
+    }
+
+    .modal-image-wrap {
+      display: grid;
+      min-height: min(62vh, 620px);
+      place-items: center;
+      overflow: hidden;
+      border: 4px solid #05060a;
+      background-color: #24324A;
+      background-image: none;
+      padding: 1rem;
+    }
+
+    .modal-image {
+      max-width: 100%;
+      max-height: min(62vh, 620px);
+      object-fit: contain;
+    }
+
+    .modal-description {
+      margin-top: 1rem;
+      line-height: 1.9;
+      color: rgba(246,247,239,.72);
+    }
+
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .comparison-panel {
+      display: grid;
+      gap: .75rem;
+      text-align: center;
+    }
+
+    .comparison-label {
+      color: #8cffbd;
+      font-family: "DotGothic16", monospace;
+      font-size: 1.15rem;
+      text-shadow: 3px 3px 0 #05060a;
+    }
+
+    .comparison-image-box {
+      display: grid;
+      aspect-ratio: 1;
+      place-items: center;
+      overflow: hidden;
+      border: 4px solid #05060a;
+      background-color: #24324A;
+      background-image: none;
+      padding: 1rem;
+    }
+
+    .comparison-image {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .comparison-note {
+      min-height: 3.6em;
+      line-height: 1.8;
+      color: rgba(246,247,239,.72);
+    }
+
+    .comparison-arrow {
+      color: #8cffbd;
+      font-family: "DotGothic16", monospace;
+      font-size: 2rem;
+      text-shadow: 3px 3px 0 #05060a;
+    }
+
+    .comparison-arrow::before {
+      content: "→";
+    }
+
+    #retro-filters {
+      scroll-margin-top: 96px;
+    }
+
+    .retro-filter-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    @media (min-width: 1024px) {
+      .retro-filter-heading {
+        display: grid;
+        grid-template-columns: max-content minmax(max-content, 1fr);
+        align-items: end;
+        gap: 1rem;
+      }
+
+      .retro-filter-title,
+      .retro-filter-copy-line {
+        white-space: nowrap;
+      }
+
+      .retro-filter-copy-line {
+        display: block;
+      }
+    }
+
+    .filter-original-preview,
+    .filter-example-preview {
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      border: 4px solid #05060a;
+      background-color: #24324A;
+      background-image: none;
+    }
+
+    .filter-original-preview {
+      aspect-ratio: 1;
+      width: 100%;
+    }
+
+    .filter-example-preview {
+      aspect-ratio: 1;
+      width: 100%;
+    }
+
+    .filter-original-image,
+    .filter-example-image {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 0;
+    }
+
+    .filter-original-image {
+      image-rendering: auto;
+    }
+
+    .filter-example-image {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .filter-grid {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .filter-card {
+      display: flex;
+      height: 100%;
+      min-width: 0;
+      flex-direction: column;
+    }
+
+    .filter-card-title {
+      min-height: 1.75rem;
+    }
+
+    @media (min-width: 480px) {
+      .filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .terms-body {
+      max-height: min(68vh, 720px);
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      tab-size: 2;
+      font-family: "Noto Sans JP", system-ui, sans-serif;
+      font-size: clamp(.95rem, 1.8vw, 1rem);
+      line-height: 1.7;
+      text-align: left;
+      color: rgba(246,247,239,.84);
+    }
+
+    .terms-body[hidden] {
+      display: none;
+    }
+
+    @media (max-width: 640px) {
+      .pixel-border,
+      .pixel-panel {
+        box-shadow: 5px 5px 0 #05060a;
+      }
+
+      .hero-title {
+        text-shadow:
+          3px 3px 0 #05060a,
+          0 0 10px rgba(0,210,106,.7);
+      }
+
+      .comparison-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .comparison-arrow {
+        text-align: center;
+      }
+
+      .comparison-arrow::before {
+        content: "↓";
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="sticky top-0 z-50 border-b-4 border-black bg-ink/95 backdrop-blur">
+    <nav class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-5 py-4 sm:flex-row">
+      <a href="#" class="pixel-font text-lg tracking-wide text-mint sm:text-xl">Grid Design Studio Y</a>
+      <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-bold text-paper/80">
+        <a href="#features" class="hover:text-mint">できること</a>
+        <a href="#gallery" class="hover:text-mint">作品例</a>
+        <a href="#trial" class="hover:text-mint">無料体験版</a>
+        <a href="#price" class="hover:text-mint">価格</a>
+        <a href="#terms" class="hover:text-mint">利用規約</a>
+        <a href="#support" class="hover:text-mint">サポート</a>
+        <a href="#contact" class="hover:text-mint">問合せ</a>
+        <a href="#faq" class="hover:text-mint">FAQ</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="relative overflow-hidden px-5 py-14 sm:py-20">
+      <div class="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1.08fr_.92fr]">
+        <div>
+          <p class="pixel-font mb-5 inline-block border-4 border-black bg-mint px-4 py-2 text-sm text-ink shadow-[5px_5px_0_#05060a]">
+            PIXEL STYLE IMAGE TOOL FOR WINDOWS
+          </p>
+          <p class="pixel-font hero-product-name mb-4 text-3xl leading-none sm:mb-5 sm:text-4xl lg:text-5xl">
+            Grid Design Studio Y
+          </p>
+          <h1 class="pixel-font hero-title max-w-4xl text-5xl leading-none sm:text-6xl lg:text-7xl">
+            画像を読込み、<br />
+            ドット作品へ。
+          </h1>
+          <p class="mt-6 max-w-3xl text-base leading-8 text-paper/78 sm:text-lg">
+            ゼロベースから全てのドットを打たずに、<br />
+            写真やイラストを制作の土台として利用できます。
+          </p>
+          <p class="mt-5 max-w-3xl text-base leading-8 text-paper/78 sm:text-lg">
+            減色、文字入れ、レイヤー編集、<br />
+            最大400％のキャンバスズーム、<br />
+            1ドット単位の修正、用途別出力まで、<br />
+            GDSYひとつで進められます。
+          </p>
+          <p class="mt-5 max-w-3xl text-base leading-8 text-paper/70 sm:text-lg">
+            LINEスタンプ、LINE絵文字、SNSアイコン、<br />
+            Twitchスタンプ、Discord絵文字、RPG素材など、<br />
+            用途に合わせたドット作品を制作できます。
+          </p>
+          <div class="mt-9 flex flex-col gap-4 sm:flex-row sm:flex-wrap">
+            <a href="#trial" class="pixel-button bg-mint px-6 py-4 text-center text-lg text-ink">
+              無料体験版を見る
+            </a>
+            <a href="#price" class="pixel-button bg-paper px-6 py-4 text-center text-lg text-ink">
+              価格を見る
+            </a>
+            <a href="docs/GridDesignStudioY_Manual_v2.0.0.pdf" target="_blank" rel="noopener" class="pixel-button bg-amber px-6 py-4 text-center text-lg text-ink">
+              取扱説明書を見る
+            </a>
+          </div>
+        </div>
+
+        <div class="pixel-panel scanline relative p-4 sm:p-6">
+          <div class="mb-4 flex items-center gap-2">
+            <span class="h-4 w-4 border-2 border-black bg-red-400"></span>
+            <span class="h-4 w-4 border-2 border-black bg-yellow-300"></span>
+            <span class="h-4 w-4 border-2 border-black bg-mint"></span>
+            <span class="pixel-font ml-auto text-xs text-paper/60">GDSY_CANVAS_128x128</span>
+          </div>
+          <div class="mock-canvas app-icon-stage grid min-h-[320px] place-items-center border-4 border-black p-6 sm:min-h-[380px]">
+            <div class="text-center">
+              <div class="app-icon-frame mx-auto grid place-items-center">
+                <img
+                  src="images/app-icon.png"
+                  alt="Grid Design Studio Y app icon"
+                  class="app-icon-image"
+                  onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                />
+                <div class="app-icon-fallback" hidden>GDSY</div>
+              </div>
+              <p class="pixel-font mt-8 text-2xl text-paper">Grid Design Studio Y</p>
+              <p class="mt-2 text-sm font-bold tracking-[.18em] text-mint">PIXEL STYLE IMAGE TOOL</p>
+            </div>
+          </div>
+          <div class="pixel-font mt-4 grid grid-cols-4 gap-3 text-center text-xs text-paper/70">
+            <div class="border-2 border-black bg-ink p-2">import</div>
+            <div class="border-2 border-black bg-ink p-2">color</div>
+            <div class="border-2 border-black bg-ink p-2">layer</div>
+            <div class="border-2 border-black bg-ink p-2">export</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-12">
+      <div class="mx-auto max-w-6xl">
+        <div class="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p class="pixel-font text-mint">FEATURES</p>
+            <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">GDSYでできること</h2>
+          </div>
+          <p class="max-w-xl text-sm leading-7 text-paper/68">
+            画像を土台にした制作、5種類のレトロカラーフィルター、細かな範囲編集、用途別テンプレート、快適なキャンバス操作までをひとつの画面で進められます。
+          </p>
+        </div>
+
+        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-3 lg:min-h-[300px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">01</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">画像を制作の土台に</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              写真やイラストのPNG画像を読み込み、
+              輪郭、表情、文字、色、細部を1ドット単位で調整できます。
+              ゼロからすべてのドットを打たずに、
+              元画像の特徴を活かしたドット作品を制作できます。
+            </p>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-3 lg:min-h-[300px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">02</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">5種類のレトロカラーフィルター</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              作品の雰囲気や用途に合わせて、
+              5種類の減色フィルターをワンクリックで適用できます。
+              4色の強いレトロ表現から、
+              元画像の情報をより多く残す64色表現まで選べます。
+            </p>
+            <div class="mt-4 flex flex-wrap gap-2 text-xs">
+              <span class="pixel-font border-2 border-black bg-ink px-2 py-1 text-mint">4色</span>
+              <span class="pixel-font border-2 border-black bg-ink px-2 py-1 text-mint">8色</span>
+              <span class="pixel-font border-2 border-black bg-ink px-2 py-1 text-mint">16色</span>
+              <span class="pixel-font border-2 border-black bg-ink px-2 py-1 text-mint">32色</span>
+              <span class="pixel-font border-2 border-black bg-ink px-2 py-1 text-mint">64色</span>
+            </div>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-3 lg:min-h-[300px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">03</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">選択範囲まで細かく編集</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              ペン、消しゴム、スポイト、テキスト、レイヤーに加え、
+              四角選択、円形選択を使った範囲編集にも対応しています。
+            </p>
+            <p class="mt-3 text-sm leading-[1.7] text-paper/62">
+              塗りつぶし、コピー、貼り付け、左右反転、上下反転、ドラッグ移動、矢印キーによる1ピクセル移動、Shiftによる正方形・正円選択、幅・高さ・座標表示、Undo / Redoを使用できます。
+            </p>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-3 lg:min-h-[300px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">04</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">用途に合わせたサイズと出力</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              LINE絵文字、LINEスタンプ、Xアイコン、RPGタイル素材、
+              Twitchスタンプ、Discord絵文字、Customサイズに対応しています。
+              通常PNG出力は1〜10、LINE専用出力は用途別サイズで保存できます。
+            </p>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-4 lg:min-h-[270px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">05</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">拡大して、1ドットずつ確認</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              表示倍率50％〜400％、＋／−ボタン、倍率選択、全体表示、
+              Ctrl＋マウスホイール、縦横スクロールに対応しています。
+              作品中心を基準にしたズームで、細部を確認しながら調整できます。
+            </p>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-4 lg:min-h-[270px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">06</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">ガイドとグリッドを確認</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              ZOOM NAVIGATOR、16x16・24x24ガイド、
+              ガイドのドラッグ移動、通常グリッド、正方形区画の区切り線、中心線を使い、
+              小さな素材も位置を確認しながら制作できます。
+            </p>
+          </article>
+
+          <article class="feature-card pixel-panel flex flex-col justify-start p-5 lg:col-span-4 lg:min-h-[270px]">
+            <div class="pixel-font mb-4 grid h-12 w-12 place-items-center border-4 border-black bg-mint text-xl text-ink">07</div>
+            <h3 class="pixel-font mb-3 text-xl text-paper">作業状態を保存して再編集</h3>
+            <p class="text-sm leading-[1.7] text-paper/72">
+              製品版ではGDSY形式の保存と再読み込みを使用できます。
+              作業途中のレイヤーや編集状態を残し、後から続きを再編集できます。
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="retro-filters" class="px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <div class="pixel-panel p-6 sm:p-8">
+          <div class="retro-filter-heading">
+            <div>
+              <p class="pixel-font text-mint">RETRO COLOR FILTERS</p>
+              <h2 class="retro-filter-title pixel-font mt-2 text-3xl text-paper sm:text-4xl">5種類の色表現から選べる</h2>
+            </div>
+            <p class="leading-8 text-paper/72">
+              <span class="retro-filter-copy-line">色数を抑えた強いレトロ表現から、元画像の雰囲気を残しやすい高精細な表現まで。</span>
+              <span class="retro-filter-copy-line">作品に合った色数を選び、フィルター適用後に1ドット単位で仕上げられます。</span>
+            </p>
+          </div>
+
+          <div class="filter-grid mt-8">
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-original-preview mb-4">
+                <img class="filter-original-image" src="images/filters/filter-original.png" alt="5種類のフィルター比較に使用した元画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">フィルター適用前</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">元画像</h3>
+            </article>
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-example-preview mb-4">
+                <img class="filter-example-image" src="images/filters/filter-4color.png" alt="4色レトロ（4色）フィルター比較画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">4色</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">4色レトロ（4色）</h3>
+            </article>
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-example-preview mb-4">
+                <img class="filter-example-image" src="images/filters/filter-8color.png" alt="レトロPC風（8色）フィルター比較画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">8色</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">レトロPC風（8色）</h3>
+            </article>
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-example-preview mb-4">
+                <img class="filter-example-image" src="images/filters/filter-16color.png" alt="16色レトロ（16色）フィルター比較画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">16色</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">16色レトロ（16色）</h3>
+            </article>
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-example-preview mb-4">
+                <img class="filter-example-image" src="images/filters/filter-32color.png" alt="レトロ高精細（32色）フィルター比較画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">32色</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">レトロ高精細（32色）</h3>
+            </article>
+            <article class="filter-card pixel-border bg-ink p-4">
+              <figure class="filter-example-preview mb-4">
+                <img class="filter-example-image" src="images/filters/filter-64color.png" alt="高精細ドット風（64色）フィルター比較画像" />
+              </figure>
+              <p class="pixel-font text-2xl text-mint">64色</p>
+              <h3 class="filter-card-title pixel-font mt-2 text-lg text-paper">高精細ドット風（64色）</h3>
+            </article>
+          </div>
+
+          <p class="mt-6 leading-8 text-paper/68">
+            フィルター適用後は、ペン、消しゴム、スポイト、
+            選択ツールなどを使い、1ドット単位で細部を調整できます。
+          </p>
+          <p class="mt-4 leading-8 text-paper/68">
+            同じ画像でも、色数が変わるだけで作品の印象は大きく変化します。用途に合わせて最適なレトロ表現を選べます。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="canvas-zoom" class="px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <div class="grid gap-10 lg:grid-cols-[.95fr_1.05fr]">
+          <div>
+            <p class="pixel-font text-mint">CANVAS ZOOM</p>
+            <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">拡大して、1ドットずつ確認</h2>
+            <div class="mt-6 space-y-5 leading-8 text-paper/72">
+              <p>
+                中央キャンバスは、作品の画像サイズや出力サイズを変えずに、表示だけを50％〜400％まで拡大縮小できます。
+              </p>
+              <p>
+                ＋／−ボタン、倍率選択、全体表示、Ctrl＋マウスホイールで表示倍率を切り替えられます。
+                拡大時は作品中心を基準にズームし、縦横スクロールで細部へ移動できます。
+              </p>
+              <p>
+                ZOOM NAVIGATOR、16x16・24x24ガイド、ガイドのドラッグ移動、通常グリッド、正方形区画の区切り線、中心線も使用できます。
+              </p>
+            </div>
+            <div class="mt-8 grid gap-3 sm:grid-cols-2">
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">50％〜400％の表示倍率</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">－／＋ボタンによる段階的な拡大縮小</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">倍率メニューから直接選択</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">「全体表示」で標準表示へ復帰</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">Ctrl＋マウスホイールでズーム</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">作品中心を基準にしたズーム</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">縦横スクロールで細部へ移動</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">ZOOM NAVIGATORで周辺確認</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">16x16、24x24ガイドとドラッグ移動</p>
+              <p class="pixel-border bg-panel p-4 text-sm leading-7 text-paper/75">通常グリッド、正方形区画、中心線に対応</p>
+            </div>
+          </div>
+
+          <div class="pixel-panel p-5 sm:p-6">
+            <div class="grid gap-5 md:grid-cols-2">
+              <article class="pixel-border bg-ink p-4">
+                <div class="mock-canvas grid aspect-[16/10] place-items-center overflow-hidden border-4 border-black">
+                  <img
+                    src="images/features/canvas-zoom-100.png"
+                    alt="GDSYの中央キャンバスを100％で表示した画面"
+                    class="zoom-image"
+                    onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                  />
+                  <div class="zoom-placeholder" hidden>100％表示画面を準備中</div>
+                </div>
+                <h3 class="pixel-font mt-4 text-xl text-mint">100％表示</h3>
+                <p class="mt-2 text-sm leading-7 text-paper/70">キャンバス全体の構図やバランスを確認。</p>
+              </article>
+
+              <article class="pixel-border bg-ink p-4">
+                <div class="mock-canvas grid aspect-[16/10] place-items-center overflow-hidden border-4 border-black">
+                  <img
+                    src="images/features/canvas-zoom-400.png"
+                    alt="GDSYの中央キャンバスを400％に拡大した画面"
+                    class="zoom-image"
+                    onerror="this.hidden=true; this.nextElementSibling.hidden=false;"
+                  />
+                  <div class="zoom-placeholder" hidden>400％表示画面を準備中</div>
+                </div>
+                <h3 class="pixel-font mt-4 text-xl text-mint">400％表示</h3>
+                <p class="mt-2 text-sm leading-7 text-paper/70">細かな輪郭や1ドット単位の修正を直接操作。</p>
+              </article>
+            </div>
+
+            <div class="mt-6 border-4 border-black bg-mint/10 p-5 leading-8 text-paper/78">
+              表示倍率を変更しても、キャンバスの画像サイズ、レイヤー座標、PNG保存サイズ、LINE専用出力サイズは変わりません。
+            </div>
+            <p class="mt-5 text-sm leading-7 text-paper/62">
+              中央キャンバスズームと右側のZOOM NAVIGATORは併用できます。中央ズームは拡大した状態で直接編集する機能、ZOOM NAVIGATORはカーソル周辺をすばやく確認する機能です。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pixel-by-pixel" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <p class="pixel-font text-mint">PIXEL BY PIXEL</p>
+        <h2 class="pixel-font mt-2 text-3xl leading-tight text-paper sm:text-4xl">
+          変換して終わりではない。<br />
+          最後の1ドットまで、自分で仕上げる。
+        </h2>
+        <div class="mt-10 grid gap-8 lg:grid-cols-[1.05fr_.95fr]">
+          <div class="space-y-5 leading-8 text-paper/72">
+            <p>
+              GDSYは、画像を読み込んで自動変換するだけの
+              ツールではありません。
+            </p>
+            <p>
+              元画像からドット作品の土台を素早く作り、
+              そこから輪郭、表情、文字、配色を
+              1ドット単位で整えていく制作ツールです。
+            </p>
+            <p>
+              目を1ドット動かす。<br />
+              輪郭を1ドット削る。<br />
+              口元に1ドット加える。
+            </p>
+            <p>
+              小さな違いが、表情や印象を大きく変えます。
+            </p>
+            <p>
+              制作時間を短縮しながら、
+              最後は自分の手で作品として完成させられること。
+              それがGDSYの特徴です。
+            </p>
+          </div>
+          <aside class="pixel-panel p-6 sm:p-8">
+            <p class="pixel-font text-3xl leading-tight text-mint sm:text-4xl">
+              1ドットで、<br />
+              表情は変わる。
+            </p>
+            <div class="mt-6 space-y-5 leading-8 text-paper/76">
+              <p>
+                ドット作品では、わずか1マスの違いが、
+                輪郭、視線、立体感、読みやすさを左右します。
+              </p>
+              <p>
+                GDSYなら、画像から作った土台を見ながら、
+                必要な部分だけを直接修正できます。
+              </p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="creations" class="px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <p class="pixel-font text-mint">CREATE</p>
+        <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">元画像から、<br />ドット作品が完成するまで</h2>
+        <div class="mt-6 max-w-3xl space-y-5 leading-8 text-paper/72">
+          <p>
+            最初に画像を読み込み、
+            減色フィルターで大まかな形と色を整理します。
+          </p>
+          <p>
+            その後、輪郭、目、口元、文字などを
+            1ドットずつ修正し、完成度を高めていきます。
+          </p>
+          <p>
+            自動処理で制作の土台を作り、
+            人の手で作品として仕上げる。
+          </p>
+          <p>
+            GDSYは、その両方を
+            ひとつの画面で行えます。
+          </p>
+        </div>
+        <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">LINE絵文字</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">小さく表示しても伝わる、顔文字リアクション素材に。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">LINEスタンプ</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">main画像、tab画像、スタンプ画像をLINE向けサイズで出力できます。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">SNSアイコン</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">プロフィール画像や配信用アバターのドット作品に。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">Twitchスタンプ</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">配信の空気に合わせたリアクション素材づくりに。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">Discord絵文字</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">サーバーの雰囲気を出すカスタム絵文字やアイコンに。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">RPG素材</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">アイテム、キャラ顔、UIパーツなどのドット素材に。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">レトロ作品</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">告知画像、サムネイル、ゲーム用ビジュアルの作成に。</p>
+          </article>
+          <article class="pixel-border bg-panel p-5">
+            <p class="pixel-font text-xl text-mint">ビフォーアフター</p>
+            <p class="mt-3 text-sm leading-7 text-paper/70">画像から土台を作り、1ドット単位で修正してドット作品へ仕上げる流れに。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="line-export" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <div class="grid gap-8 lg:grid-cols-[.9fr_1.1fr] lg:items-start">
+          <div>
+            <p class="pixel-font text-mint">LINE EXPORT</p>
+            <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">LINE絵文字LINEスタンプの出力サイズを自動調整</h2>
+            <p class="mt-6 leading-8 text-paper/72">
+              LINE絵文字やLINEスタンプでは、用途ごとに必要な画像サイズが異なります。
+              GDSYのLINE専用出力では、テンプレートと出力種別に応じて、倍率を自動調整します。
+              ユーザーが「何倍で保存すればいいか」を計算する必要はありません。
+            </p>
+            <p class="mt-6 border-4 border-black bg-ink p-5 leading-8 text-paper/78 shadow-[6px_6px_0_#00d26a]">
+              LINE絵文字、LINEスタンプ、Xアイコン、RPGタイル素材、Twitchスタンプ、Discord絵文字、Customサイズを選べます。<br />
+              通常のPNG保存では、製品版で出力倍率1〜10を選べます。<br />
+              LINE専用出力では、LINE向けサイズになるようにアプリ側で自動調整します。
+            </p>
+          </div>
+
+          <div class="overflow-x-auto pixel-panel p-4">
+            <table class="min-w-[620px] w-full border-collapse text-left text-sm">
+              <thead class="pixel-font bg-ink text-mint">
+                <tr>
+                  <th class="border-b-4 border-black p-4">用途</th>
+                  <th class="border-b-4 border-black p-4">出力種別</th>
+                  <th class="border-b-4 border-black p-4">サイズ</th>
+                </tr>
+              </thead>
+              <tbody class="align-top text-paper/78">
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">LINE絵文字</td>
+                  <td class="border-b border-black/50 p-4">絵文字画像</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">180x180</span></td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">LINE絵文字</td>
+                  <td class="border-b border-black/50 p-4">tab画像</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">96x74</span></td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">LINEスタンプ</td>
+                  <td class="border-b border-black/50 p-4">スタンプ画像</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">370x320</span></td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">LINEスタンプ</td>
+                  <td class="border-b border-black/50 p-4">main画像</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">240x240</span></td>
+                </tr>
+                <tr>
+                  <td class="p-4 font-bold">LINEスタンプ</td>
+                  <td class="p-4">tab画像</td>
+                  <td class="bg-mint/5 p-4"><span class="pixel-font text-mint">96x74</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="steps" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <p class="pixel-font text-mint">WORKFLOW</p>
+        <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">使い方5ステップ</h2>
+        <div class="mt-10 grid gap-4 md:grid-cols-5">
+          <div class="pixel-panel p-5">
+            <p class="pixel-font text-2xl text-mint">1</p>
+            <h3 class="pixel-font mt-3 text-xl">画像を読み込む</h3>
+            <p class="mt-3 text-sm leading-6 text-paper/70">元になる写真やイラストを選びます。</p>
+          </div>
+          <div class="pixel-panel p-5">
+            <p class="pixel-font text-2xl text-mint">2</p>
+            <h3 class="pixel-font mt-3 text-xl">色数を整える</h3>
+            <p class="mt-3 text-sm leading-6 text-paper/70">減色フィルターで、作品に合った色数と表現へ調整します。</p>
+          </div>
+          <div class="pixel-panel p-5">
+            <p class="pixel-font text-2xl text-mint">3</p>
+            <h3 class="pixel-font mt-3 text-xl">文字やパーツを追加</h3>
+            <p class="mt-3 text-sm leading-6 text-paper/70">セリフ、装飾、表情差分をレイヤーで重ねます。</p>
+          </div>
+          <div class="pixel-panel p-5">
+            <p class="pixel-font text-2xl text-mint">4</p>
+            <h3 class="pixel-font mt-3 text-xl">1ドットずつ仕上げる</h3>
+            <p class="mt-3 text-sm leading-6 text-paper/70">クイック操作と最大400％のズームを使い、輪郭や表情を直接修正します。</p>
+          </div>
+          <div class="pixel-panel p-5">
+            <p class="pixel-font text-2xl text-mint">5</p>
+            <h3 class="pixel-font mt-3 text-xl">用途別に書き出す</h3>
+            <p class="mt-3 text-sm leading-6 text-paper/70">LINE、SNS、配信、ゲーム素材など、目的に合わせた画像として保存します。</p>
+          </div>
+        </div>
+
+        <div class="mx-auto mt-10 w-full max-w-[960px]">
+          <p class="pixel-font mb-4 text-center text-mint">QUICKSTART MOVIE</p>
+          <div class="pixel-border bg-panel p-2 sm:p-4">
+            <video
+              class="block aspect-video w-full border-4 border-black bg-ink object-contain"
+              src="videos/gdsy-quickstart.mp4"
+              poster="images/video-poster.png"
+              controls
+              muted
+              playsinline
+            >
+              お使いのブラウザーはvideoタグに対応していません。
+            </video>
+          </div>
+          <div class="mt-8 text-center">
+            <h3 class="pixel-font text-2xl text-paper">約80秒で、基本的な制作の流れを確認</h3>
+            <p class="mx-auto mt-4 max-w-3xl leading-8 text-paper/72">
+              画像の読み込み、減色、文字入れ、<br class="hidden sm:block" />
+              ズームによる1ドット単位の修正、<br class="hidden sm:block" />
+              LINEスタンプ用画像の書き出しまでを紹介します。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery" class="px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <p class="pixel-font text-mint">GALLERY</p>
+        <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">GDSYから生まれたドット作品</h2>
+        <p class="mt-4 max-w-2xl leading-7 text-paper/68">
+          写真やイラストをそのまま変換しただけではなく、
+          輪郭、表情、文字、配色を手作業で調整して
+          仕上げた作品です。
+        </p>
+        <div class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="LINE絵文字" data-src="images/gallery/line-emoji.png" data-modal-scale="integer" data-description="背景透過済みの元画像を読み込み、表情や輪郭をドット単位で整えたLINE絵文字です。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/line-emoji.png" alt="背景透過済みの元画像を整えたLINE絵文字の作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">LINE絵文字</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="LINEスタンプ" data-src="images/gallery/line-stamp.png" data-modal-scale="integer" data-description="元画像を土台に、表情や文字をドット単位で調整したLINEスタンプです。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/line-stamp.png" alt="表情や文字を調整したLINEスタンプの作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">LINEスタンプ</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="SNSアイコン" data-src="images/gallery/sns-icon.png" data-modal-scale="integer" data-description="画像を読み込み、アイコンとして見やすい色と輪郭に整えたドット作品です。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/sns-icon.png" alt="見やすい色と輪郭に整えたSNSアイコンの作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">SNSアイコン</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="Twitchスタンプ" data-src="images/gallery/twitch-stamp.png" data-modal-scale="integer" data-description="元画像を読み込み、感情が小さな表示でも伝わるように整えたTwitchスタンプです。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/twitch-stamp.png" alt="小さな表示でも感情が伝わるTwitchスタンプの作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">Twitchスタンプ</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="Discord絵文字" data-src="images/gallery/discord-emoji.png" data-modal-scale="integer" data-description="背景透過済みの元画像を読み込み、表情と輪郭をドット単位で整えたDiscord絵文字です。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/discord-emoji.png" alt="表情と輪郭を整えたDiscord絵文字の作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">Discord絵文字</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="RPGタイル素材" data-src="images/gallery/rpg-tile.png" data-modal-scale="integer" data-description="画像を土台に、石の形や色、目地を1ドット単位で整えた、48×48ピクセルの石畳タイルです。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/rpg-tile.png" alt="石の形や色と目地を整えたRPGタイル素材の作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">RPGタイル素材</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="レトロ作品" data-src="images/gallery/retro-maro-treasure.png" data-description="元画像を読み込み、32色への減色とドット単位の調整で、レトロなドット作品に仕上げた作例です。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/retro-maro-treasure.png" alt="32色への減色と調整で仕上げたレトロ作品の作例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">レトロ作品</span>
+          </button>
+          <button type="button" class="gallery-card pixel-border bg-panel p-4 text-left" data-title="ビフォーアフター" data-src="images/gallery/after-maro-treasure-32color-512.png" data-kind="comparison" data-before-src="images/gallery/before-maro-treasure-512.png" data-after-src="images/gallery/after-maro-treasure-32color-512.png" data-description="元画像を読み込み、32色への減色とドット単位の調整を加えた比較例です。元の構図や雰囲気を活かしながら、レトロなドット作品へ仕上げました。">
+            <span class="gallery-frame mock-canvas grid aspect-square place-items-center border-4 border-black">
+              <img src="images/gallery/after-maro-treasure-32color-512.png" alt="32色に整えたビフォーアフターのAFTER作品例" class="gallery-image pixelated-image" />
+            </span>
+            <span class="pixel-font mt-4 block text-center text-mint">ビフォーアフター</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="trial" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <div class="pixel-panel p-6 sm:p-8">
+          <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <p class="pixel-font text-mint">FREE TRIAL</p>
+              <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">まずは、<br />画像を整える流れを体験</h2>
+              <p class="mt-6 max-w-3xl leading-8 text-paper/72">
+                無料体験版でも、PNG読込み、ペン、消しゴム、選択、
+                スポイト、テキスト、レイヤー編集、選択ツール拡張機能、
+                キャンバスズーム、ZOOM NAVIGATORなど、GDSYの基本操作を試せます。<br />
+                画像から制作の土台を作り、
+                1ドットずつ整えていく制作感を、
+                お使いのWindows環境でご確認ください。
+              </p>
+            </div>
+            <!-- TODO: 無料体験版のダウンロードURLに差し替え -->
+            <a href="#" class="pixel-button inline-block bg-mint px-7 py-4 text-center text-lg text-ink">無料体験版ダウンロード</a>
+          </div>
+
+          <div class="mt-8 overflow-x-auto border-4 border-black bg-panel">
+            <table class="min-w-[900px] w-full border-collapse text-left text-sm">
+              <thead class="pixel-font bg-ink text-mint">
+                <tr>
+                  <th class="w-[23%] border-b-4 border-black p-4">項目</th>
+                  <th class="w-[34%] border-b-4 border-black p-4">無料体験版</th>
+                  <th class="w-[43%] border-b-4 border-black bg-mint/15 p-4">製品版</th>
+                </tr>
+              </thead>
+              <tbody class="align-top text-paper/78">
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">1. 利用目的</td>
+                  <td class="border-b border-black/50 p-4">操作感・動作確認向け</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 作品制作、配布、投稿用素材の作成向け</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">2. 基本操作</td>
+                  <td class="border-b border-black/50 p-4">PNG読込み、ペン、消しゴム、選択、スポイト、テキスト、レイヤー編集、日本語／英語を使用可能</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 無料体験版の基本操作に加えて、製品版向けの保存・出力機能を使用可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">3. 選択ツール拡張機能</td>
+                  <td class="border-b border-black/50 p-4">四角選択、円形選択、塗りつぶし、コピー、貼り付け、反転、ドラッグ移動、矢印キーによる1ピクセル移動、Shiftによる正方形・正円選択、Undo / Redoを使用可能</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 選択範囲の幅、高さ、座標表示を確認しながら編集可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">4. 使用できるテンプレート</td>
+                  <td class="border-b border-black/50 p-4">LINE絵文字 18x18 / 36x36<br />LINEスタンプ 32x32 / 64x64<br />X ICON 48x48<br />RPGタイル素材 48x48<br />Twitchスタンプ 112x112<br />一部サイズとテンプレートは使用不可</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> LINE絵文字、LINEスタンプ、Xアイコン、RPGタイル素材、Twitchスタンプ、Discord絵文字、Customサイズに対応。<br />Customでは最大256x256までの自由サイズで制作できます。</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">5. .gdsy保存読込み</td>
+                  <td class="border-b border-black/50 p-4">GDSY形式の保存読込み不可</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓ 再編集可能</span><br />作業途中の状態を保存し、後から再読み込みして編集可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">6. PNG保存</td>
+                  <td class="border-b border-black/50 p-4">可能。ただし「GDSY体験版」の透かし入り</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓ 透かしなし</span><br />透かしなしでPNG保存可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">7. LINE絵文字専用出力</td>
+                  <td class="border-b border-black/50 p-4">可能。ただし「GDSY体験版」の透かし入り</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓ 透かしなし</span><br />絵文字画像180x180、tab画像96x74で出力可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">8. LINEスタンプ専用出力</td>
+                  <td class="border-b border-black/50 p-4">可能。ただし「GDSY体験版」の透かし入り</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓ 透かしなし</span><br />スタンプ画像370x320、main画像240x240、tab画像96x74で出力可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">9. 出力倍率</td>
+                  <td class="border-b border-black/50 p-4">通常PNG出力は1のみ</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 通常PNG出力は1〜10に対応</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">10. キャンバス操作</td>
+                  <td class="border-b border-black/50 p-4">表示倍率50％〜400％、全体表示、Ctrl＋マウスホイール、ZOOM NAVIGATOR、プレビューを使用可能</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 表示倍率50％〜400％、ガイド、グリッド、中心線を使って細部を確認可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">11. 減色フィルター</td>
+                  <td class="border-b border-black/50 p-4">4色レトロ（4色）<br />レトロPC風（8色）<br />16色レトロ（16色）<br />レトロ高精細（32色）、高精細ドット風（64色）は不可</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 4色レトロ（4色）<br />レトロPC風（8色）<br />16色レトロ（16色）<br />レトロ高精細（32色）<br />高精細ドット風（64色）</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">12. レイヤー追加</td>
+                  <td class="border-b border-black/50 p-4">追加レイヤー数に制限あり</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> より多くのレイヤーを使用可能</td>
+                </tr>
+                <tr>
+                  <td class="border-b border-black/50 p-4 font-bold">13. プレビュー</td>
+                  <td class="border-b border-black/50 p-4">利用可能。ただし体験版透かし表示あり</td>
+                  <td class="border-b border-black/50 bg-mint/5 p-4"><span class="pixel-font text-mint">✓ 透かしなし</span><br />プレビュー確認可能</td>
+                </tr>
+                <tr>
+                  <td class="p-4 font-bold">14. 価格</td>
+                  <td class="p-4">無料</td>
+                  <td class="bg-mint/5 p-4"><span class="pixel-font text-mint">✓</span> 発売記念価格 980円（税込）<br />通常価格 1,980円（税込）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="mt-5 border-4 border-black bg-mint/10 p-5 leading-8 text-paper/78">
+            ズーム機能は、無料体験版でも製品版と同じ操作性で利用できます。
+          </p>
+
+          <p class="mt-6 leading-8 text-paper/72">
+            無料体験版は、GDSYの操作感やお使いのWindows環境での動作確認を目的とした試用版です。<br />
+            作品として使う画像を書き出す場合や、作業途中の状態を保存して後から編集したい場合は、製品版をご利用ください。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="price" class="px-5 py-16">
+      <div class="mx-auto max-w-5xl">
+        <div class="pixel-panel p-8 text-center sm:p-10">
+          <p class="pixel-font text-mint">PRICE</p>
+          <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">価格</h2>
+          <p class="mx-auto mt-6 max-w-2xl leading-8 text-paper/72">
+            絵を一から描くことが難しくても、
+            元になる画像があれば制作を始められます。<br />
+            自動処理で時間を短縮し、
+            最後は自分の手で作品として完成させる。<br />
+            GDSYは、そのためのWindows向け
+            デスクトップ制作ツールです。
+          </p>
+          <div class="mx-auto mt-8 max-w-2xl border-4 border-black bg-ink p-6 shadow-[6px_6px_0_#00d26a]">
+            <p class="pixel-font text-2xl text-mint sm:text-3xl">発売記念価格：980円（税込）</p>
+            <p class="mt-4 text-lg text-paper/72">通常価格：1,980円（税込）</p>
+          </div>
+          <p class="mx-auto mt-6 max-w-2xl leading-8 text-paper/72">
+            発売記念価格は予告なく終了する場合があります。<br />
+            無料体験版で動作確認してからのご購入をおすすめします。
+          </p>
+          <div class="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
+            <a href="#trial" class="pixel-button bg-mint px-7 py-4 text-lg text-ink">無料体験版を見る</a>
+            <!-- TODO: BOOTHなどの販売ページURLに差し替え -->
+            <a href="#" class="pixel-button bg-paper px-7 py-4 text-lg text-ink">製品版の販売ページへ</a>
+          </div>
+          <p class="mt-6 text-sm font-bold text-paper/72">
+            購入前に<a href="#terms" class="text-mint underline decoration-mint/50 underline-offset-4">利用規約</a>をご確認ください。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="terms" class="border-y-4 border-black bg-[#151720] px-5 py-16">
+      <div class="mx-auto max-w-5xl">
+        <article class="pixel-panel p-6 sm:p-8">
+          <p class="pixel-font text-mint">TERMS OF USE</p>
+          <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">利用規約</h2>
+          <p class="pixel-font mt-4 text-lg text-mint">Grid Design Studio Y 製品版 利用規約</p>
+          <p class="mt-6 max-w-3xl leading-8 text-paper/72">
+            製品版をご購入ご利用になる前に、以下の利用規約をご確認ください。<br />
+            本製品を購入、ダウンロード、インストールまたは使用した時点で、<br />
+            本規約に同意したものとみなされます。
+          </p>
+          <button
+            id="termsToggle"
+            type="button"
+            class="pixel-button mt-8 bg-mint px-7 py-4 text-lg text-ink"
+            aria-expanded="false"
+            aria-controls="termsContent"
+          >
+            利用規約を表示する
+          </button>
+          <pre id="termsContent" class="terms-body mt-8 border-4 border-black bg-ink p-5 sm:p-6" hidden>━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Grid Design Studio Y 利用規約
+制定日：2026年7月13日
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+本利用規約は、Yooou（以下「制作者」といいます）が提供する
+ソフトウェア「Grid Design Studio Y」
+（以下「本製品」といいます）の使用条件を定めるものです。
+
+本製品を購入、ダウンロード、インストールまたは使用した時点で、
+利用者は本規約の内容に同意したものとします。
+
+
+第1条　利用許諾
+
+1. 本製品は、1回の購入につき購入者本人1名に対して
+   使用を許諾するユーザー単位ライセンスです。
+
+2. 購入者本人が所有または管理するWindows PCに限り、
+   3台までインストールして使用できます。
+
+3. 本製品の所有権および著作権を譲渡するものではありません。
+   利用者には、本規約の範囲内で本製品を使用する権利が
+   許諾されます。
+
+
+第2条　成果物の利用
+
+1. 利用者は、本製品を使用して制作した画像などの成果物を、
+   個人利用および商用利用に使用できます。
+
+2. 利用者は、自ら作成した素材、使用許可を得た素材、
+   または適切なライセンスのもとで利用できる素材を
+   使用しなければなりません。
+
+3. 第三者が著作権、商標権、肖像権その他の権利を有する
+   画像や素材を使用する場合は、利用者自身の責任で
+   必要な許可を得てください。
+
+4. 本製品を使用したことによって、読み込んだ元画像の
+   著作権や利用権が利用者へ移転するものではありません。
+
+
+第3条　禁止事項
+
+利用者は、次の行為を行ってはなりません。
+
+1. 本製品のインストーラー、ZIPファイル、実行ファイル、
+   取扱説明書その他の同梱データを第三者へ提供、共有、
+   貸与、譲渡、転載または再配布する行為
+
+2. 本製品またはその複製物を販売、転売または
+   公衆送信する行為
+
+3. 購入者本人以外の者に本製品を使用させる行為
+
+4. 本製品の全部または一部を、制作者の許可なく複製、
+   改変、解析または別の製品へ組み込む行為
+
+5. 本製品の著作権表示、製品名、制作者名などを
+   削除または改変する行為
+
+6. 法令または公序良俗に反する目的で使用する行為
+
+7. 第三者の著作権、商標権、肖像権、プライバシーその他の
+   権利を侵害する行為
+
+8. その他、制作者が不適切と判断する行為
+
+
+第4条　バックアップ
+
+購入者本人による保管および復旧を目的とした
+バックアップコピーは認めます。
+
+バックアップしたファイルについても、
+第三者への共有、譲渡または再配布は禁止します。
+
+
+第5条　アップデート
+
+1. 制作者は、必要に応じて本製品の修正または
+   アップデートを提供する場合があります。
+
+2. すべてのアップデートを無期限または無償で
+   提供することを保証するものではありません。
+
+3. アップデートやサポートの提供時に、
+   BOOTHの注文番号など、正規購入を確認できる情報の
+   提示をお願いする場合があります。
+
+
+第6条　サポート
+
+サポートの対象は、原則として次の内容です。
+
+・本製品のインストール
+・本製品の起動
+・基本的な操作方法
+・再現可能な不具合の確認
+
+次の内容はサポート対象外です。
+
+・画像やデザインの制作代行
+・デザインの添削や評価
+・パソコン自体の設定や修理
+・外部サービスの操作方法
+・LINE Creators Marketなどの審査通過保証
+・利用者が改変した本製品に関する問題
+・本製品以外のソフトウェアとの競合に関する保証
+
+
+第7条　返品・返金
+
+1. ダウンロード商品の性質上、購入後のお客様都合による
+   返品、返金またはキャンセルは原則としてお受けしません。
+
+2. 購入前に無料体験版を使用し、お使いのパソコンで
+   起動および基本動作をご確認ください。
+
+3. 配布ファイルの破損、重複購入、または販売者側で確認できる
+   重大な不具合がある場合は、状況を確認したうえで
+   個別に対応する場合があります。
+
+
+第8条　免責事項
+
+1. 制作者は、本製品が利用者の特定の目的に適合することや、
+   すべての環境で完全に動作することを保証しません。
+
+2. 本製品の使用または使用不能によって利用者に生じた損害、
+   データの消失、機会損失その他の損害について、
+   制作者は適用法令上許される範囲で責任を負いません。
+
+3. 制作者の故意または重大な過失による場合など、
+   法令上免責が認められない場合は、この限りではありません。
+
+4. 利用者は、重要な画像やデータについて、
+   本製品を使用する前に自らバックアップを行うものとします。
+
+
+第9条　利用許諾の終了
+
+利用者が本規約に違反した場合、制作者は事前の通知なく
+本製品の利用許諾およびサポートを終了できるものとします。
+
+この場合、利用者は本製品およびその複製物を削除してください。
+
+
+第10条　規約の変更
+
+制作者は、法令の変更、本製品の機能変更または
+サービス内容の変更などに応じて、本規約を変更する場合があります。
+
+変更後の規約は、公式ホームページまたは販売ページへ
+掲載した時点から適用します。
+
+
+第11条　準拠法および協議
+
+1. 本規約は日本法に準拠します。
+
+2. 本製品または本規約について問題が生じた場合は、
+   利用者と制作者の間で誠意をもって協議し、
+   解決を図るものとします。
+
+
+■お問い合わせ
+
+Grid Design Studio Y
+販売者・制作者：Yooou
+メール：gdsy.official@gmail.com</pre>
+        </article>
+      </div>
+    </section>
+
+    <section id="environment" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <p class="pixel-font text-mint">SYSTEM / INSTALL</p>
+        <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">対応OSインストール</h2>
+        <p class="mt-6 max-w-3xl leading-8 text-paper/72">
+          GDSYはWindows向けデスクトップアプリです。
+        </p>
+        <div class="mt-10 grid gap-6 lg:grid-cols-3">
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-2xl text-mint">対応OS</h3>
+            <p class="mt-4 text-xl font-bold text-paper">Windows 10 / Windows 11</p>
+            <p class="mt-4 leading-7 text-paper/72">
+              macOS、Linux、スマートフォン、タブレットには対応していません。Windows 7 / 8.1 はサポート対象外です。
+            </p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-2xl text-mint">インストール方法</h3>
+            <p class="mt-4 leading-7 text-paper/72">
+              ダウンロードしたインストーラー（.exe）を実行し、画面の案内に従ってインストールしてください。
+            </p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-2xl text-mint">購入前の確認</h3>
+            <p class="mt-4 leading-7 text-paper/72">
+              購入前に無料体験版で動作確認することをおすすめします。
+            </p>
+            <a href="#trial" class="pixel-button mt-6 inline-block bg-mint px-5 py-3 text-ink">無料体験版を見る</a>
+          </article>
+        </div>
+
+        <div class="mt-8 grid gap-6 lg:grid-cols-2">
+          <article class="pixel-panel p-6 sm:p-8">
+            <p class="pixel-font text-mint">SUPPLEMENT</p>
+            <h3 class="pixel-font mt-2 text-2xl text-paper">開発ツールは通常不要です</h3>
+            <p class="mt-5 leading-8 text-paper/72">
+              通常、Node.js、Rust、Cursor、Codexなどの開発ツールは不要です。
+              お使いのWindows環境によっては、Microsoft Edge WebView2 Runtime が必要になる場合があります。
+            </p>
+          </article>
+          <article class="pixel-panel p-6 sm:p-8">
+            <p class="pixel-font text-mint">WINDOWS WARNING</p>
+            <h3 class="pixel-font mt-2 text-2xl text-paper">Windowsの警告について</h3>
+            <p class="mt-5 leading-8 text-paper/72">
+              個人開発アプリのため、環境によってWindowsの確認画面や警告画面が表示される場合があります。
+              不安な場合は、まず無料体験版で動作をご確認ください。
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="support" class="px-5 py-16">
+      <div class="mx-auto max-w-6xl">
+        <article class="pixel-panel p-6 sm:p-8">
+          <p class="pixel-font text-mint">SUPPORT</p>
+          <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">サポートについて</h2>
+          <p class="mt-6 leading-8 text-paper/72">
+            お問い合わせは、インストール起動基本操作不具合報告を中心に対応します。
+            個別作品の制作代行、デザイン添削、LINEスタンプ等の審査通過や販売結果の保証はサポート対象外です。
+            返信は3営業日以内を目安とします。
+          </p>
+          <div class="mt-8 grid gap-6 lg:grid-cols-2">
+            <div class="border-4 border-black bg-ink p-5">
+              <h3 class="pixel-font text-xl text-mint">サポート対象</h3>
+              <ul class="mt-4 grid gap-3 text-paper/72">
+                <li class="border-l-4 border-mint pl-3">インストール方法</li>
+                <li class="border-l-4 border-mint pl-3">起動できない場合の確認</li>
+                <li class="border-l-4 border-mint pl-3">基本操作</li>
+                <li class="border-l-4 border-mint pl-3">取扱説明書に関する質問</li>
+                <li class="border-l-4 border-mint pl-3">不具合報告</li>
+              </ul>
+            </div>
+            <div class="border-4 border-black bg-ink p-5">
+              <h3 class="pixel-font text-xl text-mint">サポート対象外</h3>
+              <ul class="mt-4 grid gap-3 text-paper/72">
+                <li class="border-l-4 border-mint pl-3">個別作品の制作代行</li>
+                <li class="border-l-4 border-mint pl-3">デザイン添削</li>
+                <li class="border-l-4 border-mint pl-3">LINEスタンプLINE絵文字の審査通過保証</li>
+                <li class="border-l-4 border-mint pl-3">販売結果や収益の保証</li>
+                <li class="border-l-4 border-mint pl-3">他ソフトやOS自体の不具合対応</li>
+                <li class="border-l-4 border-mint pl-3">改造、解析、再配布に関する相談</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <div class="mt-8 grid gap-8 lg:grid-cols-2">
+          <article id="contact" class="pixel-panel p-6 sm:p-8">
+            <p class="pixel-font text-mint">CONTACT</p>
+            <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">お問い合わせ</h2>
+            <p class="mt-6 leading-8 text-paper/72">お問い合わせの際は、以下の情報をお知らせください。</p>
+            <ul class="mt-4 grid gap-2 text-paper/72">
+              <li class="border-l-4 border-mint pl-3">使用OS</li>
+              <li class="border-l-4 border-mint pl-3">製品版 / 無料体験版</li>
+              <li class="border-l-4 border-mint pl-3">発生した操作</li>
+              <li class="border-l-4 border-mint pl-3">エラーメッセージ</li>
+              <li class="border-l-4 border-mint pl-3">スクリーンショットがあれば添付</li>
+            </ul>
+            <p class="mt-6 leading-8 text-paper/72">
+              <!-- TODO: 問い合わせ用メールアドレスに差し替え -->
+              お問い合わせ：<a href="mailto:gdsy.official@gmail.com" class="text-mint underline decoration-mint/50 underline-offset-4">gdsy.official@gmail.com</a><br />
+              返信目安：3営業日以内
+            </p>
+          </article>
+
+          <article class="pixel-panel p-6 sm:p-8">
+            <p class="pixel-font text-mint">REFUND / CANCEL</p>
+            <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">返金キャンセルについて</h2>
+            <p class="mt-6 leading-8 text-paper/72">
+              購入前に、無料体験版でお使いの環境での動作確認をおすすめします。
+              デジタル商品の性質上、購入後のお客様都合による返金キャンセルは原則としてお受けしていません。
+            </p>
+            <p class="mt-4 leading-8 text-paper/72">
+              ただし、製品版が起動しない、主要機能が利用できないなど、通常利用に重大な支障があり、確認後も解決できない場合は、販売サイトの規約に従って個別に対応します。
+            </p>
+          </article>
+        </div>
+
+        <article class="pixel-panel mt-8 p-6 sm:p-8">
+          <p class="pixel-font text-mint">REFUND CHECK</p>
+          <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">返金や不具合相談の際に必要な情報</h2>
+          <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_.9fr]">
+            <ul class="grid gap-3 text-paper/72">
+              <li class="border-l-4 border-mint pl-3">使用OS</li>
+              <li class="border-l-4 border-mint pl-3">製品版 / 無料体験版</li>
+              <li class="border-l-4 border-mint pl-3">発生した操作</li>
+              <li class="border-l-4 border-mint pl-3">エラーメッセージ</li>
+              <li class="border-l-4 border-mint pl-3">スクリーンショット</li>
+              <li class="border-l-4 border-mint pl-3">可能であれば再現手順</li>
+            </ul>
+            <p class="border-4 border-black bg-mint/10 p-5 leading-8 text-paper/78">
+              最終的な返金可否は、販売サイトの規約や実際の状況に合わせて判断します。
+              事前に無料体験版で動作確認してからのご購入をおすすめします。
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="faq" class="border-y-4 border-black bg-[#1e1e1e] px-5 py-16">
+      <div class="mx-auto max-w-5xl">
+        <p class="pixel-font text-mint">FAQ</p>
+        <h2 class="pixel-font mt-2 text-3xl text-paper sm:text-4xl">よくある質問</h2>
+        <div class="mt-10 grid gap-5">
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">LINE専用のツールですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">いいえ。LINE絵文字やLINEスタンプだけでなく、SNSアイコン、Twitchスタンプ、Discord絵文字、RPG素材、レトロ作品などのドット作品制作に使えます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">絵が描けなくても使えますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">はい。画像を読み込み、減色で土台を作り、1ドット単位で修正してドット作品へ仕上げる流れから始められます。ゼロからドット絵を描く用途だけでなく、既存画像を作品化する用途にも向いています。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">LINE絵文字やLINEスタンプのサイズは自分で計算する必要がありますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">LINE専用出力では、絵文字画像180x180、スタンプ画像370x320、main画像240x240、tab画像96x74など、用途に合わせて自動調整されます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">通常のPNG保存とLINE専用出力は何が違いますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">通常PNG保存は、ユーザーが選んだ倍率で自由に保存する機能です。LINE専用出力は、LINE向けの必要サイズに合わせて自動出力する機能です。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">キャンバスを拡大して編集できますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">はい。中央編集キャンバスは50％〜400％まで表示倍率を変更できます。拡大した状態でも、ペン、消しゴム、選択、レイヤー移動などを直接操作できます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">表示倍率を変えると保存画像のサイズも変わりますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">いいえ。表示倍率は編集画面の見え方だけを変更します。通常PNG保存の倍率、LINE絵文字LINEスタンプの専用出力サイズ、キャンバスの内部データには影響しません。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">中央キャンバスズームとZOOM NAVIGATORの違いは何ですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">中央キャンバスズームは、キャンバス全体を拡大して直接編集する機能です。ZOOM NAVIGATORは、マウスカーソル周辺を部分的に拡大して確認する機能です。両方を併用できます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">無料体験版の透かしは消せますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">無料体験版では消せません。製品版では透かしなしで出力できます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">.gdsy保存とは何ですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">作業途中の状態を保存して、後から再編集するためのGDSY専用形式です。製品版で利用できます。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">対応OSは何ですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">Windows 10 / Windows 11向けのデスクトップアプリです。macOS、Linux、スマートフォン、タブレットには対応していません。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">インストールに別のアプリは必要ですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">通常はインストーラーを実行するだけで利用できます。Node.jsやRustなどの開発ツールは不要です。環境によってはMicrosoft Edge WebView2 Runtimeが必要になる場合があります。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">Windowsの警告が出ます。大丈夫ですか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">個人開発アプリのため、環境によってWindowsの確認画面が表示される場合があります。不安な場合は無料体験版で動作確認してからご購入ください。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">LINEスタンプの審査通過を保証しますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">いいえ。GDSYは画像制作ツールであり、LINE側の審査や販売結果を保証するものではありません。</p>
+          </article>
+          <article class="pixel-panel p-6">
+            <h3 class="pixel-font text-xl text-mint">返金はできますか？</h3>
+            <p class="mt-3 leading-7 text-paper/72">購入前に無料体験版で動作確認をおすすめします。デジタル商品の性質上、お客様都合による返金キャンセルは原則としてお受けしていません。ただし、重大な不具合が確認され、解決できない場合は販売サイトの規約に従って個別に対応します。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t-4 border-black bg-[#111218] px-5 py-8 text-center text-sm text-paper/55">
+    <nav class="mb-4 flex flex-wrap justify-center gap-x-5 gap-y-2 font-bold text-paper/70" aria-label="フッターリンク">
+      <a href="#terms" class="hover:text-mint">利用規約</a>
+    </nav>
+    <p class="pixel-font">2026 Yooou. Grid Design Studio Y. All Rights Reserved.</p>
+  </footer>
+
+  <div id="galleryModal" class="image-modal" hidden aria-hidden="true">
+    <div class="modal-frame pixel-panel p-4" role="dialog" aria-modal="true" aria-labelledby="galleryModalTitle">
+      <div class="mb-4 flex items-center gap-3">
+        <h2 id="galleryModalTitle" class="pixel-font text-xl text-mint">作品例</h2>
+        <button id="galleryModalClose" type="button" class="pixel-button ml-auto bg-paper px-4 py-2 text-sm text-ink" aria-label="閉じる">閉じる</button>
+      </div>
+      <div id="galleryModalNormal">
+        <div class="modal-image-wrap">
+          <img id="galleryModalImage" class="modal-image" alt="" />
+        </div>
+        <p id="galleryModalDescription" class="modal-description"></p>
+      </div>
+      <div id="galleryModalComparison" hidden>
+        <div class="comparison-grid">
+          <div class="comparison-panel">
+            <p class="comparison-label">BEFORE</p>
+            <div class="comparison-image-box">
+              <img id="galleryModalBeforeImage" class="comparison-image" alt="読込み前の元画像" />
+            </div>
+            <p class="comparison-note">読込み前の元画像</p>
+          </div>
+          <div class="comparison-arrow" aria-label="AFTERへ"></div>
+          <div class="comparison-panel">
+            <p class="comparison-label">AFTER</p>
+            <div class="comparison-image-box">
+              <img id="galleryModalAfterImage" class="comparison-image pixelated-image" alt="GDSYで32色に整えた画像" />
+            </div>
+            <p class="comparison-note">GDSYで32色に整えた画像</p>
+          </div>
+        </div>
+        <p id="galleryModalComparisonDescription" class="modal-description"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const termsToggle = document.getElementById("termsToggle");
+      const termsContent = document.getElementById("termsContent");
+
+      if (!termsToggle || !termsContent) {
+        return;
+      }
+
+      const labels = document.documentElement.lang.toLowerCase().startsWith("en")
+        ? { open: "Show Terms of Use", close: "Close Terms of Use" }
+        : { open: "利用規約を表示する", close: "利用規約を閉じる" };
+
+      const setTermsExpanded = (expanded) => {
+        termsContent.hidden = !expanded;
+        termsToggle.setAttribute("aria-expanded", String(expanded));
+        termsToggle.textContent = expanded ? labels.close : labels.open;
+      };
+
+      termsToggle.addEventListener("click", () => {
+        setTermsExpanded(termsContent.hidden);
+      });
+
+      setTermsExpanded(false);
+    })();
+
+    (() => {
+      const modal = document.getElementById("galleryModal");
+      const modalTitle = document.getElementById("galleryModalTitle");
+      const modalNormal = document.getElementById("galleryModalNormal");
+      const modalComparison = document.getElementById("galleryModalComparison");
+      const modalImage = document.getElementById("galleryModalImage");
+      const modalDescription = document.getElementById("galleryModalDescription");
+      const modalBeforeImage = document.getElementById("galleryModalBeforeImage");
+      const modalAfterImage = document.getElementById("galleryModalAfterImage");
+      const modalComparisonDescription = document.getElementById("galleryModalComparisonDescription");
+      const closeButton = document.getElementById("galleryModalClose");
+
+      const resetModalImageSize = () => {
+        modalImage.style.removeProperty("width");
+        modalImage.style.removeProperty("height");
+        modalImage.removeAttribute("data-scale-mode");
+      };
+
+      const applyIntegerModalScale = () => {
+        if (modalImage.dataset.scaleMode !== "integer" || !modalImage.naturalWidth || !modalImage.naturalHeight) {
+          return;
+        }
+        const scaleX = Math.floor(480 / modalImage.naturalWidth);
+        const scaleY = Math.floor(520 / modalImage.naturalHeight);
+        const scale = Math.max(1, Math.min(scaleX, scaleY));
+        modalImage.style.width = `${modalImage.naturalWidth * scale}px`;
+        modalImage.style.height = `${modalImage.naturalHeight * scale}px`;
+      };
+
+      const closeModal = () => {
+        modal.hidden = true;
+        modal.setAttribute("aria-hidden", "true");
+        modalImage.removeAttribute("src");
+        resetModalImageSize();
+        modalBeforeImage.removeAttribute("src");
+        modalAfterImage.removeAttribute("src");
+      };
+
+      const showModal = () => {
+        modal.hidden = false;
+        modal.setAttribute("aria-hidden", "false");
+        closeButton.focus();
+      };
+
+      const openImageModal = (card) => {
+        const title = card.dataset.title;
+        modalTitle.textContent = title;
+        modalNormal.hidden = false;
+        modalComparison.hidden = true;
+        modalImage.alt = `${title}の作品例`;
+        modalImage.hidden = false;
+        resetModalImageSize();
+        if (card.dataset.modalScale === "integer") {
+          modalImage.dataset.scaleMode = "integer";
+        }
+        modalImage.classList.add("pixelated-image");
+        modalImage.src = card.dataset.src;
+        if (modalImage.complete) {
+          applyIntegerModalScale();
+        }
+        modalDescription.textContent = card.dataset.description || "";
+        showModal();
+      };
+
+      const openComparisonModal = (card) => {
+        modalTitle.textContent = card.dataset.title;
+        modalNormal.hidden = true;
+        modalComparison.hidden = false;
+        modalImage.removeAttribute("src");
+        resetModalImageSize();
+        modalBeforeImage.src = card.dataset.beforeSrc;
+        modalAfterImage.src = card.dataset.afterSrc;
+        modalComparisonDescription.textContent = card.dataset.description || "";
+        showModal();
+      };
+
+      modalImage.addEventListener("load", applyIntegerModalScale);
+
+      document.querySelectorAll(".gallery-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          if (card.dataset.kind === "comparison") {
+            openComparisonModal(card);
+            return;
+          }
+          openImageModal(card);
+        });
+      });
+
+      closeButton.addEventListener("click", closeModal);
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) {
+          closeModal();
+        }
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !modal.hidden) {
+          closeModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
